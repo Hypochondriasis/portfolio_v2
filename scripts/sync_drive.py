@@ -128,7 +128,6 @@ def main():
             "output": str(download_dir),
             "quiet": False,
             "use_cookies": False,
-            "remaining_ok": True,
         }
         if folder_input.startswith("http://") or folder_input.startswith("https://"):
             kwargs["url"] = folder_input
