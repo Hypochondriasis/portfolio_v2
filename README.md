@@ -1,6 +1,6 @@
 # Photography Portfolio
 
-A minimal, gallery-first photography portfolio powered by a single private Google Drive folder, automatically synced and optimized by GitHub Actions via Google Apps Script, and hosted on GitHub Pages.
+A minimal, gallery-first photography portfolio powered by a single Google Drive folder, automatically synced and optimized by GitHub Actions, and hosted on GitHub Pages.
 
 ## Structure
 
@@ -9,16 +9,14 @@ A minimal, gallery-first photography portfolio powered by a single private Googl
 - `config.js` — Photographer's name and optional subtitle
 - `js/source.js` — Loads the synced `photos.json` manifest
 - `js/app.js` — Gallery rendering and lightbox interaction
-- `scripts/apps_script.gs` — Google Apps Script bridge (reads only the one configured folder)
-- `scripts/sync_drive.py` — Downloads & optimizes photos into WebP thumbnails and full-size images
+- `scripts/sync_drive.py` — Downloads photos from Google Drive via `gdown` and optimizes them into WebP thumbnails and full-size images
 - `.github/workflows/deploy.yml` — Runs hourly (or on push / manual click) to sync photos and deploy to GitHub Pages
 
 ## Setup
 
-1. Create a private folder in Google Drive and copy its **Folder ID** from the URL.
-2. Go to https://script.google.com → **New project**, paste `scripts/apps_script.gs`, fill in `FOLDER_ID` and a random `SECRET_TOKEN`, then **Deploy → New deployment → Web app** (*Execute as: Me*, *Who has access: Anyone*).
+1. Create a folder in Google Drive, drop your photos into it, and share **only that folder** as **Anyone with the link → Viewer**.
+2. Copy the folder's URL (`https://drive.google.com/drive/folders/...`).
 3. In GitHub repo **Settings → Secrets and variables → Actions**, add:
-   - `APPS_SCRIPT_URL` — the deployed Web App URL
-   - `SYNC_SECRET` — the same `SECRET_TOKEN` you picked
+   - `GOOGLE_DRIVE_FOLDER_URL` — the folder URL (or just its folder ID)
 4. In GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**.
 5. Run **Sync Photos & Deploy** from the **Actions** tab.

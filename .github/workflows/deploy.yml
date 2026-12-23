@@ -49,8 +49,7 @@ jobs:
 
       - name: Sync & optimize photos from Google Drive
         env:
-          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
-          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+          GOOGLE_DRIVE_FOLDER_URL: ${{ secrets.GOOGLE_DRIVE_FOLDER_URL }}
         run: python3 scripts/sync_drive.py
 
       - name: Setup Pages

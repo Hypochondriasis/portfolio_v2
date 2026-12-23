@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Sync photos from a private Google Drive folder via Apps Script and build the static site."""
+"""Sync photos from a shared Google Drive folder using gdown and build the static site."""
 
-import base64
-import io
+import hashlib
 import json
 import os
+import re
 import shutil
 import sys
-import urllib.parse
-import urllib.request
+import tempfile
 from pathlib import Path
 
+import gdown
 from PIL import Image, ImageOps
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -22,45 +22,24 @@ FULL_MAX_SIZE = 2400
 THUMB_QUALITY = 82
 FULL_QUALITY = 88
 
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif"}
 STATIC_FILES = ["index.html", "style.css", "config.js"]
 STATIC_DIRS = ["js"]
 
 
-def fetch_text(url: str, timeout: int = 120) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "portfolio-sync/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8")
+def natural_sort_key(path: Path):
+    return [
+        int(part) if part.isdigit() else part.lower()
+        for part in re.split(r"(\d+)", path.name)
+    ]
 
 
-def build_url(base_url: str, params: dict) -> str:
-    sep = "&" if "?" in base_url else "?"
-    return f"{base_url}{sep}{urllib.parse.urlencode(params)}"
-
-
-def list_drive_images(script_url: str, token: str) -> list[dict]:
-    url = build_url(script_url, {"token": token})
-    body = fetch_text(url)
-    try:
-        data = json.loads(body)
-    except json.JSONDecodeError:
-        sys.exit(
-            "Error: Apps Script did not return JSON. "
-            "Make sure the Web App is deployed with 'Who has access: Anyone'."
-        )
-
-    if isinstance(data, dict) and "error" in data:
-        sys.exit(f"Error from Apps Script: {data['error']}")
-
-    return data
-
-
-def download_photo_bytes(script_url: str, token: str, file_id: str) -> bytes:
-    url = build_url(script_url, {"token": token, "id": file_id})
-    body = fetch_text(url)
-    if body.startswith("{"):
-        err = json.loads(body).get("error", "Unknown error")
-        raise RuntimeError(err)
-    return base64.b64decode(body)
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()[:16]
 
 
 def save_resized_webp(img: Image.Image, dest: Path, max_size: int, quality: int, icc_profile):
@@ -72,25 +51,20 @@ def save_resized_webp(img: Image.Image, dest: Path, max_size: int, quality: int,
     copy.save(dest, **save_kwargs)
 
 
-def process_photo(script_url: str, token: str, file_info: dict) -> dict | None:
-    file_id = file_info["id"]
-    name = file_info["name"]
-    version = str(file_info.get("updated") or file_info.get("created") or "v1")
-    cache_key = f"{file_id}_{version}"
-
-    cache_entry = CACHE_DIR / cache_key
+def process_photo(src_path: Path) -> dict | None:
+    photo_id = file_sha256(src_path)
+    cache_entry = CACHE_DIR / photo_id
     cached_thumb = cache_entry / "thumb.webp"
     cached_full = cache_entry / "full.webp"
     cached_meta = cache_entry / "meta.json"
 
     if cached_thumb.exists() and cached_full.exists() and cached_meta.exists():
         meta = json.loads(cached_meta.read_text(encoding="utf-8"))
-        print(f"  [cached] {name}")
+        print(f"  [cached] {src_path.name}")
     else:
-        print(f"  [sync]   {name}")
+        print(f"  [build]  {src_path.name}")
         try:
-            raw_bytes = download_photo_bytes(script_url, token, file_id)
-            with Image.open(io.BytesIO(raw_bytes)) as img:
+            with Image.open(src_path) as img:
                 icc_profile = img.info.get("icc_profile")
                 img = ImageOps.exif_transpose(img)
                 if img.mode != "RGB":
@@ -104,18 +78,18 @@ def process_photo(script_url: str, token: str, file_info: dict) -> dict | None:
                 meta = {"width": width, "height": height}
                 cached_meta.write_text(json.dumps(meta), encoding="utf-8")
         except Exception as exc:
-            print(f"  [skip]   {name}: {exc}", file=sys.stderr)
+            print(f"  [skip]   {src_path.name}: {exc}", file=sys.stderr)
             return None
 
-    thumb_rel = f"photos/thumbs/{file_id}.webp"
-    full_rel = f"photos/full/{file_id}.webp"
+    thumb_rel = f"photos/thumbs/{photo_id}.webp"
+    full_rel = f"photos/full/{photo_id}.webp"
 
     shutil.copy2(cached_thumb, SITE_DIR / thumb_rel)
     shutil.copy2(cached_full, SITE_DIR / full_rel)
 
     return {
-        "id": file_id,
-        "title": Path(name).stem,
+        "id": photo_id,
+        "title": src_path.stem,
         "thumbUrl": thumb_rel,
         "fullUrl": full_rel,
         "width": meta["width"],
@@ -138,24 +112,47 @@ def prepare_site_dir():
 
 
 def main():
-    script_url = os.environ.get("APPS_SCRIPT_URL", "").strip()
-    token = os.environ.get("SYNC_SECRET", "").strip()
-
-    if not script_url or not token:
-        sys.exit("Error: APPS_SCRIPT_URL and SYNC_SECRET environment variables must be set.")
-
-    print("Listing photos from Google Drive via Apps Script...")
-    files = list_drive_images(script_url, token)
-    print(f"Found {len(files)} image(s).")
+    folder_input = os.environ.get("GOOGLE_DRIVE_FOLDER_URL", "").strip()
+    if not folder_input:
+        sys.exit("Error: GOOGLE_DRIVE_FOLDER_URL environment variable is not set.")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     prepare_site_dir()
 
-    manifest = []
-    for file_info in files:
-        entry = process_photo(script_url, token, file_info)
-        if entry:
-            manifest.append(entry)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        download_dir = Path(tmpdir) / "drive"
+        download_dir.mkdir()
+
+        print("Downloading photos from Google Drive folder...")
+        kwargs = {
+            "output": str(download_dir),
+            "quiet": False,
+            "use_cookies": False,
+            "remaining_ok": True,
+        }
+        if folder_input.startswith("http://") or folder_input.startswith("https://"):
+            kwargs["url"] = folder_input
+        else:
+            kwargs["id"] = folder_input
+
+        gdown.download_folder(**kwargs)
+
+        # Flat gallery: only direct image files in the folder
+        image_files = sorted(
+            [
+                p
+                for p in download_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+            ],
+            key=natural_sort_key,
+        )
+
+        print(f"Found {len(image_files)} image(s).")
+        manifest = []
+        for path in image_files:
+            entry = process_photo(path)
+            if entry:
+                manifest.append(entry)
 
     manifest_path = SITE_DIR / "photos.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
