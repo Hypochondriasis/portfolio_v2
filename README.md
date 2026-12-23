@@ -1,6 +1,6 @@
 # Photography Portfolio
 
-A minimal, gallery-first photography portfolio powered by a single private Google Drive folder, automatically synced and optimized by GitHub Actions, and hosted on GitHub Pages.
+A minimal, gallery-first photography portfolio powered by a single private Google Drive folder, automatically synced and optimized by GitHub Actions via Google Apps Script, and hosted on GitHub Pages.
 
 ## Structure
 
@@ -9,15 +9,16 @@ A minimal, gallery-first photography portfolio powered by a single private Googl
 - `config.js` — Photographer's name and optional subtitle
 - `js/source.js` — Loads the synced `photos.json` manifest
 - `js/app.js` — Gallery rendering and lightbox interaction
-- `scripts/sync_drive.py` — Downloads & optimizes photos from Google Drive into WebP thumbnails and full-size images
+- `scripts/apps_script.gs` — Google Apps Script bridge (reads only the one configured folder)
+- `scripts/sync_drive.py` — Downloads & optimizes photos into WebP thumbnails and full-size images
 - `.github/workflows/deploy.yml` — Runs hourly (or on push / manual click) to sync photos and deploy to GitHub Pages
 
 ## Setup
 
-1. Create a Google Cloud **Service Account** with the **Google Drive API** enabled and download its JSON key.
-2. Share **one** private Google Drive folder with the service account's email address as **Viewer**.
+1. Create a private folder in Google Drive and copy its **Folder ID** from the URL.
+2. Go to https://script.google.com → **New project**, paste `scripts/apps_script.gs`, fill in `FOLDER_ID` and a random `SECRET_TOKEN`, then **Deploy → New deployment → Web app** (*Execute as: Me*, *Who has access: Anyone*).
 3. In GitHub repo **Settings → Secrets and variables → Actions**, add:
-   - `GOOGLE_DRIVE_FOLDER_ID` — the folder ID from the Google Drive URL
-   - `GOOGLE_SERVICE_ACCOUNT_JSON` — the full contents of the downloaded JSON key
+   - `APPS_SCRIPT_URL` — the deployed Web App URL
+   - `SYNC_SECRET` — the same `SECRET_TOKEN` you picked
 4. In GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**.
-5. Run the **Sync Photos & Deploy** workflow from the **Actions** tab.
+5. Run **Sync Photos & Deploy** from the **Actions** tab.

@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Sync photos from a single private Google Drive folder and build the static site."""
+"""Sync photos from a private Google Drive folder via Apps Script and build the static site."""
 
+import base64
 import io
 import json
 import os
 import shutil
 import sys
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseDownload
 from PIL import Image, ImageOps
-
-SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SITE_DIR = ROOT_DIR / "_site"
@@ -28,54 +26,41 @@ STATIC_FILES = ["index.html", "style.css", "config.js"]
 STATIC_DIRS = ["js"]
 
 
-def load_credentials():
-    raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
-    if not raw:
-        sys.exit("Error: GOOGLE_SERVICE_ACCOUNT_JSON environment variable is not set.")
-
-    # Allow passing either raw JSON (GitHub Secret) or a file path (local testing)
-    if raw.startswith("{"):
-        info = json.loads(raw)
-        return service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
-
-    return service_account.Credentials.from_service_account_file(raw, scopes=SCOPES)
+def fetch_text(url: str, timeout: int = 120) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "portfolio-sync/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8")
 
 
-def list_drive_images(service, folder_id: str) -> list[dict]:
-    files = []
-    page_token = None
-    query = f"'{folder_id}' in parents and mimeType contains 'image/' and trashed = false"
+def build_url(base_url: str, params: dict) -> str:
+    sep = "&" if "?" in base_url else "?"
+    return f"{base_url}{sep}{urllib.parse.urlencode(params)}"
 
-    while True:
-        response = (
-            service.files()
-            .list(
-                q=query,
-                fields="nextPageToken, files(id, name, md5Checksum, createdTime)",
-                orderBy="createdTime desc",
-                pageSize=100,
-                pageToken=page_token,
-                supportsAllDrives=True,
-                includeItemsFromAllDrives=True,
-            )
-            .execute()
+
+def list_drive_images(script_url: str, token: str) -> list[dict]:
+    url = build_url(script_url, {"token": token})
+    body = fetch_text(url)
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        sys.exit(
+            "Error: Apps Script did not return JSON. "
+            "Make sure the Web App is deployed with 'Who has access: Anyone'."
         )
-        files.extend(response.get("files", []))
-        page_token = response.get("nextPageToken")
-        if not page_token:
-            break
 
-    return files
+    if isinstance(data, dict) and "error" in data:
+        sys.exit(f"Error from Apps Script: {data['error']}")
+
+    return data
 
 
-def download_file_bytes(service, file_id: str) -> bytes:
-    request = service.files().get_media(fileId=file_id, supportsAllDrives=True)
-    buffer = io.BytesIO()
-    downloader = MediaIoBaseDownload(buffer, request)
-    done = False
-    while not done:
-        _, done = downloader.next_chunk()
-    return buffer.getvalue()
+def download_photo_bytes(script_url: str, token: str, file_id: str) -> bytes:
+    url = build_url(script_url, {"token": token, "id": file_id})
+    body = fetch_text(url)
+    if body.startswith("{"):
+        err = json.loads(body).get("error", "Unknown error")
+        raise RuntimeError(err)
+    return base64.b64decode(body)
 
 
 def save_resized_webp(img: Image.Image, dest: Path, max_size: int, quality: int, icc_profile):
@@ -87,11 +72,11 @@ def save_resized_webp(img: Image.Image, dest: Path, max_size: int, quality: int,
     copy.save(dest, **save_kwargs)
 
 
-def process_photo(service, file_info: dict) -> dict | None:
+def process_photo(script_url: str, token: str, file_info: dict) -> dict | None:
     file_id = file_info["id"]
     name = file_info["name"]
-    checksum = file_info.get("md5Checksum") or file_info.get("createdTime", "v1")
-    cache_key = f"{file_id}_{checksum}"
+    version = str(file_info.get("updated") or file_info.get("created") or "v1")
+    cache_key = f"{file_id}_{version}"
 
     cache_entry = CACHE_DIR / cache_key
     cached_thumb = cache_entry / "thumb.webp"
@@ -104,13 +89,11 @@ def process_photo(service, file_info: dict) -> dict | None:
     else:
         print(f"  [sync]   {name}")
         try:
-            raw_bytes = download_file_bytes(service, file_id)
+            raw_bytes = download_photo_bytes(script_url, token, file_id)
             with Image.open(io.BytesIO(raw_bytes)) as img:
                 icc_profile = img.info.get("icc_profile")
                 img = ImageOps.exif_transpose(img)
-                if img.mode not in ("RGB", "L"):
-                    img = img.convert("RGB")
-                elif img.mode == "L":
+                if img.mode != "RGB":
                     img = img.convert("RGB")
 
                 width, height = img.size
@@ -155,15 +138,14 @@ def prepare_site_dir():
 
 
 def main():
-    folder_id = os.environ.get("GOOGLE_DRIVE_FOLDER_ID", "").strip()
-    if not folder_id:
-        sys.exit("Error: GOOGLE_DRIVE_FOLDER_ID environment variable is not set.")
+    script_url = os.environ.get("APPS_SCRIPT_URL", "").strip()
+    token = os.environ.get("SYNC_SECRET", "").strip()
 
-    creds = load_credentials()
-    service = build("drive", "v3", credentials=creds, cache_discovery=False)
+    if not script_url or not token:
+        sys.exit("Error: APPS_SCRIPT_URL and SYNC_SECRET environment variables must be set.")
 
-    print("Listing photos in Google Drive folder...")
-    files = list_drive_images(service, folder_id)
+    print("Listing photos from Google Drive via Apps Script...")
+    files = list_drive_images(script_url, token)
     print(f"Found {len(files)} image(s).")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -171,7 +153,7 @@ def main():
 
     manifest = []
     for file_info in files:
-        entry = process_photo(service, file_info)
+        entry = process_photo(script_url, token, file_info)
         if entry:
             manifest.append(entry)
 
