@@ -1,0 +1,268 @@
+/* Minimal gallery-first photography portfolio */
+
+:root {
+  --bg: #fcfcfc;
+  --surface: #f2f2f0;
+  --ink: #1a1a1a;
+  --muted: #767676;
+  --lightbox-bg: rgba(252, 252, 252, 0.97);
+  --gap: 18px;
+  --max-width: 1440px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+body.no-scroll {
+  overflow: hidden;
+}
+
+/* Header */
+
+.site-header {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 56px 28px 36px;
+}
+
+.site-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.site-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Gallery */
+
+.gallery-wrap {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 28px 80px;
+}
+
+.status {
+  padding: 48px 0;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.status:empty {
+  display: none;
+}
+
+.status code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+/* Masonry columns preserve every photo's natural aspect ratio without cropping */
+
+.gallery {
+  column-count: 3;
+  column-gap: var(--gap);
+}
+
+.photo-item {
+  break-inside: avoid;
+  margin: 0 0 var(--gap);
+  padding: 0;
+  border: 0;
+  width: 100%;
+  display: block;
+  background: var(--surface);
+  cursor: zoom-in;
+  overflow: hidden;
+  position: relative;
+}
+
+.photo-item:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.photo-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.photo-item img.is-loaded {
+  opacity: 1;
+}
+
+.photo-item:hover img.is-loaded {
+  opacity: 0.92;
+}
+
+/* Lightbox */
+
+.lightbox[hidden] {
+  display: none;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--lightbox-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 64px;
+  animation: fade-in 0.18s ease;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.lb-stage {
+  margin: 0;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lb-img {
+  max-width: 90vw;
+  max-height: 88vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lb-btn {
+  position: fixed;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 12px;
+  line-height: 1;
+  transition: color 0.15s ease;
+  user-select: none;
+}
+
+.lb-btn:hover,
+.lb-btn:focus-visible {
+  color: var(--ink);
+  outline: none;
+}
+
+.lb-close {
+  top: 16px;
+  right: 20px;
+  font-size: 2rem;
+}
+
+.lb-nav {
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 2.75rem;
+  padding: 16px;
+}
+
+.lb-prev {
+  left: 12px;
+}
+
+.lb-next {
+  right: 12px;
+}
+
+.lb-counter {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Responsive */
+
+@media (max-width: 1024px) {
+  .gallery {
+    column-count: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gap: 12px;
+  }
+
+  .site-header {
+    padding: 36px 16px 24px;
+  }
+
+  .gallery-wrap {
+    padding: 0 16px 56px;
+  }
+
+  .gallery {
+    column-count: 1;
+  }
+
+  .lightbox {
+    padding: 48px 12px;
+  }
+
+  .lb-img {
+    max-width: 96vw;
+    max-height: 82vh;
+  }
+
+  .lb-nav {
+    font-size: 2rem;
+    padding: 12px 8px;
+  }
+
+  .lb-prev {
+    left: 2px;
+  }
+
+  .lb-next {
+    right: 2px;
+  }
+}
