@@ -165,10 +165,8 @@ async function init() {
     photos = await loadPhotos();
     renderGallery(photos);
   } catch (err) {
-    if (err.code === "NOT_CONFIGURED") {
-      setStatus(
-        "Ready to connect. Add your Google Drive <code>folderId</code> and <code>apiKey</code> in <code>config.js</code>."
-      );
+    if (err.code === "NOT_SYNCED") {
+      setStatus("Gallery is not synced yet. Run the GitHub Actions workflow to sync photos.");
     } else {
       console.error(err);
       setStatus("Could not load photos right now. Please try again later.");
