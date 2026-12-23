@@ -4,12 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Photography</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@300;400;500&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="site-header">
-    <h1 id="site-title" class="site-title">Photography</h1>
-    <p id="site-subtitle" class="site-subtitle" hidden></p>
+    <div class="header-inner">
+      <div class="header-identity">
+        <h1 id="site-title" class="site-title">Photography</h1>
+        <p id="site-subtitle" class="site-subtitle" hidden></p>
+      </div>
+      <div id="photo-count" class="photo-count" aria-live="polite"></div>
+    </div>
   </header>
 
   <main class="gallery-wrap">
@@ -17,13 +28,32 @@
     <div id="gallery" class="gallery" aria-label="Photo gallery"></div>
   </main>
 
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span id="footer-copy"></span>
+    </div>
+  </footer>
+
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" hidden>
-    <button id="lb-close" class="lb-btn lb-close" aria-label="Close">&times;</button>
-    <button id="lb-prev" class="lb-btn lb-nav lb-prev" aria-label="Previous photo">&#8249;</button>
+    <button id="lb-close" class="lb-btn lb-close" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+    <button id="lb-prev" class="lb-btn lb-nav lb-prev" aria-label="Previous photo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6" />
+      </svg>
+    </button>
     <figure class="lb-stage">
       <img id="lb-img" class="lb-img" src="" alt="" />
     </figure>
-    <button id="lb-next" class="lb-btn lb-nav lb-next" aria-label="Next photo">&#8250;</button>
+    <button id="lb-next" class="lb-btn lb-nav lb-next" aria-label="Next photo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
+    </button>
     <div id="lb-counter" class="lb-counter" aria-live="polite"></div>
   </div>
 
